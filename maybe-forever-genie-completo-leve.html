@@ -178,7 +178,7 @@ body{background:#19090D;color:#F6EFEA;margin:0;overflow-x:hidden}
 #maybe-forever-2 .mf2-vp-heart svg{width:100%;height:100%;display:block;fill:none;stroke:#FFF4F6;stroke-width:1.7;stroke-linejoin:round}
 
 /* ---------------------------------------------------------------- JANELA DO ENCARTE (efeito gênio) */
-#gw .gw-win{--lf:-13px;--lc-in:-26px;position:relative;margin:3px;background:rgba(252,230,240,.94);color:var(--wine);
+#gw .gw-win{--lf:-13px;--lc-in:-26px;position:relative;margin:3px;max-height:min(88vh,780px);background:rgba(252,230,240,.94);color:var(--wine);
   backdrop-filter:blur(30px) saturate(1.4);-webkit-backdrop-filter:blur(30px) saturate(1.4);
   box-shadow:0 0 0 3px var(--pearl),0 34px 80px rgba(40,0,16,.7),0 0 60px rgba(255,190,208,.35)}
 #gw .gw-backdrop{backdrop-filter:blur(6px) saturate(1.2);-webkit-backdrop-filter:blur(6px) saturate(1.2)}
@@ -840,7 +840,7 @@ function _gwCapture(){
   _snapP=new Promise(function(res){requestAnimationFrame(function(){res();});})
     .then(function(){
       var r=win.getBoundingClientRect();
-      var pr=Math.min(window.devicePixelRatio||1,2);
+      var pr=1; /* foto em 1x: em 2x a foto da janela alta virava ~3600px e travava ~1s; o gênio dura 0,5s e não precisa de mais */
       var opts={
         includeStyleProperties:_GW_PROPS,
         pixelRatio:pr,cacheBust:false,width:Math.round(r.width),height:Math.round(r.height),
@@ -873,8 +873,9 @@ function _gwSchedule(ms){
 (function(){
   /* A foto inicial VOLTOU: quando o html carrega, a foto já é tirada para
      estar pronta quando a pessoa abrir — o 1º abrir já vem com o gênio de
-     canvas. Ela corre quando o navegador está parado (requestIdleCallback,
-     no máximo 4s) para não travar a rolagem; sem ele, aos 1200ms.
+     canvas. Ela corre 500ms depois do load (fontes prontas ou 800ms no máximo) para
+     estar pronta antes do clique; antes era requestIdleCallback até 4s e o
+     1º clique quase sempre apanhava a foto a correr.
      A foto trava a thread ~1s, MAS agora isso não atrasa o abrir: o abrir
      NÃO espera pela foto (v7) e, se a foto ainda não estiver pronta quando
      a pessoa clica, o 1º abrir usa o funil fatiado (v9) — gênio de verdade
@@ -883,8 +884,7 @@ function _gwSchedule(ms){
   var rt=0;
   var rw=window.innerWidth;
   window.addEventListener('resize',function(){if(window.innerWidth===rw)return;rw=window.innerWidth;clearTimeout(rt);rt=setTimeout(function(){_gwSchedule(300);},300);});
-  if(window.requestIdleCallback){requestIdleCallback(function(){_gwSchedule(0);},{timeout:4000});}
-  else{setTimeout(function(){_gwSchedule(0);},1200);}
+  window.addEventListener('load',function(){setTimeout(function(){if(document.fonts&&document.fonts.ready){Promise.race([document.fonts.ready,new Promise(function(r){setTimeout(r,800);})]).then(function(){_gwSchedule(0);});}else{_gwSchedule(0);}},500);});
 })();
 /* renderGenie do ui-layouts: uma drawImage por linha de pixel da foto */
 function _gwDraw(ctx,snap,W,H,rawT,minimize,R0,R1){
@@ -1015,7 +1015,7 @@ function _genie(open,done){
   var dur=window._GW_DUR||0.5; /* DUR=500 do ui-layouts */
   if(_snap){
     try{
-      var W=gw.clientWidth,H=gw.clientHeight,dpr=Math.min(window.devicePixelRatio||1,2);
+      var W=gw.clientWidth,H=gw.clientHeight,dpr=1; /* canvas em 1x: em 2x eram 1840x5366px no iframe */
       var cv=document.createElement('canvas');
       cv.className='gw-genie-canvas';cv.setAttribute('aria-hidden','true');
       cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
@@ -1089,14 +1089,14 @@ function openVinyl(){
   /* clique antes da foto ficar pronta (só no 1º abrir): a foto agora é leve
      (~250 ms), então vale esperar por ela e abrir com o gênio de canvas de
      verdade. O funil fatiado fica só de reserva (foto falhou / demorou mais
-     de 1,2 s) — ele é pesado e, no 1º abrir, aparecia sem efeito nenhum. */
+     de 0,3 s) — ele é pesado e, no 1º abrir, aparecia sem efeito nenhum. */
   if(!_snap&&!_waitedSnap&&window.htmlToImage&&gw.classList.contains('hidden')&&!_snapBusy){
     clearTimeout(_snapTimer);_gwCapture();
   }
   if(!_snap&&!_waitedSnap&&_snapBusy){
     _waitedSnap=true;_gwBusy=true;document.body.classList.add('gw-wait');
     var go=function(){document.body.classList.remove('gw-wait');_gwBusy=false;openVinyl();};
-    Promise.race([_snapP,new Promise(function(r){setTimeout(r,1200);})]).then(go,go);
+    Promise.race([_snapP,new Promise(function(r){setTimeout(r,300);})]).then(go,go);
     return;
   }
   /* durante uma foto, o overlay fica sem 'hidden' e com opacity 0 só para
