@@ -239,6 +239,7 @@ body.gw-open #maybe-forever-2{filter:blur(6px) saturate(1.2)}
 /* FIX travar no FAMOU$ (iframe dentro de iframe): borrar o banner inteiro de 2683px
    dentro de iframe aninhado é o que mais pesa no celular — dentro de iframe, sem blur. */
 body.gw-nested.gw-open #maybe-forever-2{filter:none}
+body.gw-nested #gw .gw-win{backdrop-filter:none;-webkit-backdrop-filter:none}
 /* durante o gênio o vidro fosco desliga (o blur do fundo a cada quadro é caro);
    volta quando a janela assenta */
 #gw .gw-win.gw-anim{backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -997,6 +998,7 @@ function _gwLeanStyles(on){
   }else if(!on&&_gcsOrig){window.getComputedStyle=_gcsOrig;_gcsOrig=null;}
 }
 function _gwCapture(){
+  if(_NESTED)return Promise.resolve(null); /* FIX v2: sem foto no site — o gênio lá é só o funil por escala */
   if(_snapBusy)return _snapP;
   var H=window.htmlToImage,gw=$('gw'),win=$('gwWin');
   if(!H||!gw||!win)return Promise.resolve(null);
@@ -1212,7 +1214,7 @@ function _genie(open,done){
   var R0={x:wr.left,y:wr.top,w:wr.width,h:wr.height};
   var R1={x:(br.left+br.width/2)-fw/2,y:(br.top+br.height/2)-fh/2,w:fw,h:fh};
   var dur=window._GW_DUR||0.5; /* DUR=500 do ui-layouts */
-  if(_snap){
+  if(_snap && !_NESTED){
     try{
       var W=gw.clientWidth,H=gw.clientHeight,dpr=1; /* canvas em 1x: em 2x eram 1840x5366px no iframe */
       var cv=document.createElement('canvas');
