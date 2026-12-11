@@ -953,7 +953,7 @@ var _gwBusy=false;
    logo com a foto que já existe (ou o funil por escala, se ainda não há
    nenhuma) — esperar a foto punha ~2s de atraso no clique.
    Sem html-to-image (ou foto falhou), cai no funil por escala (v41). */
-var _snap=null,_snapBusy=false,_snapP=null,_snapTimer=0;
+var _snap=null,_snapBusy=false,_snapP=null,_snapTimer=0,_snapFail=0;
 function _gwSnapOK(cv){
   /* foto em branco = falha: amostra uma grade 16x16 e procura algum pixel opaco */
   try{
@@ -1037,9 +1037,12 @@ function _gwCapture(){
     .then(function(s){
       restore();
       if(s&&_gwSnapOK(s.cv))_snap=s;
+      else if(!_snap&&++_snapFail<=2)_gwSchedule(2500); /* foto falhou: tenta de novo sozinha, para o 1º abrir já ter o gênio pronto */
       return _snap;
     })
-    .catch(function(e){restore();console.warn('gênio: foto falhou, uso o fallback',e);return null;});
+    .catch(function(e){restore();console.warn('gênio: foto falhou, uso o fallback',e);
+      if(!_snap&&++_snapFail<=2)_gwSchedule(2500);
+      return null;});
   return _snapP;
 }
 function _gwSchedule(ms){
@@ -1386,10 +1389,7 @@ function togglePlay(){_playing?_pause():_start();}
 function heroPlay(){
   togglePlay();
   var gw=$('gw');
-  if(_playing&&gw&&gw.classList.contains('hidden')){
-    var m=$('gwMini');
-    if(!m.classList.contains('on')){_miniOn(true);_miniReveal();}
-  }
+  if(_playing&&gw&&gw.classList.contains('hidden'))_miniEnsure();
 }
 /* ---------- mini player ---------- */
 var _miniT=0,_miniLine='';
@@ -1424,6 +1424,16 @@ function _miniOff(){
   _miniT=setTimeout(function(){m.classList.remove('on','out');},200);
 }
 function miniClose(){stop();_miniOff();}
+/* garante o popup visível: se ele ficou .on mas escondido (visibility:hidden,
+   ex. o _miniReveal não rodou) ou sumindo (.out), o heroPlay sozinho não o
+   trazia de volta — era preciso clicar de novo (pausar e tocar) até ele aparecer. */
+function _miniEnsure(){
+  var m=$('gwMini');if(!m)return;
+  var hid=getComputedStyle(m).visibility==='hidden';
+  if(!m.classList.contains('on')||hid||m.classList.contains('out')){
+    _miniOn(true);_miniReveal();
+  }
+}
 /* mini player segue a tela dentro do iframe. No FAMOU$, o fixed gruda no fim da arte
    porque a "tela" do iframe é a arte inteira (2683px) — o popup ficava lá embaixo e não
    seguia a rolagem do celular. Dentro de iframe, sentinelas de 25px + IntersectionObserver
