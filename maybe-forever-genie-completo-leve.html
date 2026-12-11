@@ -560,6 +560,7 @@ body.gw-wait #gwTrigger{opacity:.55;animation:gwwait .6s ease-in-out infinite al
 .gw-mini.on{display:flex}
 .gw-mini.pop{animation:gwmPop .34s cubic-bezier(.2,.9,.3,1.25) both}
 .gw-mini.out{animation:gwmOut .2s ease-in both}
+.gw-mini.follow{position:absolute;bottom:auto}
 @keyframes gwmPop{from{opacity:0;transform:translateY(16px) scale(.9)}to{opacity:1;transform:none}}
 @keyframes gwmOut{to{opacity:0;transform:translateY(10px) scale(.96)}}
 .gw-mini .gwm-open{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;align-items:center;gap:12px;cursor:pointer}
@@ -1423,6 +1424,48 @@ function _miniOff(){
   _miniT=setTimeout(function(){m.classList.remove('on','out');},200);
 }
 function miniClose(){stop();_miniOff();}
+
+/* mini player segue a tela dentro do iframe — versão leve.
+   A antiga travava: ~108 sentinelas de 25px + IntersectionObserver em cada uma
+   + mapa atualizado a cada rolagem + offsetHeight em todo callback, tudo junto
+   com o gênio/foto na hora de abrir. Esta: UM observer, UM alvo (a arte inteira),
+   thresholds de 2% — o navegador avisa quando a parte visível muda e o callback
+   só faz uma conta e uma escrita de style.top, coalescida por rAF. */
+(function(){
+  if(window.self===window.top) return; /* no link direto o fixed já segue a tela */
+  var root=document.getElementById('maybe-forever-2'), mini=document.getElementById('gwMini');
+  if(!root||!mini) return;
+  var io=null, vb=0, queued=false;
+  var TH=[]; for(var i=0;i<=50;i++) TH.push(i/50); /* 0, .02, .04 ... 1 */
+  function place(){
+    queued=false;
+    if(vb>0){
+      var h=mini.offsetHeight||64;
+      mini.style.top=Math.max(0, Math.round(vb-h-16))+'px';
+    }
+  }
+  function start(){
+    if(io) return;
+    mini.classList.add('follow');
+    io=new IntersectionObserver(function(es){
+      es.forEach(function(e){ vb=e.intersectionRect.bottom; });
+      if(!queued){ queued=true; requestAnimationFrame(place); }
+    },{threshold:TH});
+    io.observe(root);
+    requestAnimationFrame(place);
+  }
+  function stop(){
+    if(io){ io.disconnect(); io=null; }
+    vb=0;
+    mini.classList.remove('follow');
+    mini.style.top='';
+  }
+  new MutationObserver(function(){
+    if(mini.classList.contains('on')) start(); else stop();
+  }).observe(mini,{attributes:true,attributeFilter:['class']});
+  if(mini.classList.contains('on')) start();
+})();
+
 (function(){
   var sk=$('gwmSeek');
   sk.addEventListener('pointerdown',function(e){
