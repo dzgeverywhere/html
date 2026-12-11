@@ -236,10 +236,6 @@ body{background:#19090D;color:#F6EFEA;margin:0;overflow-x:hidden}
    próprio banner (filter), só enquanto o encarte está aberto — o resultado é o mesmo e não espelha em lugar nenhum. */
 #gw .gw-backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
 body.gw-open #maybe-forever-2{filter:blur(6px) saturate(1.2)}
-/* FIX travar no FAMOU$ (iframe dentro de iframe): borrar o banner inteiro de 2683px
-   dentro de iframe aninhado é o que mais pesa no celular — dentro de iframe, sem blur. */
-body.gw-nested.gw-open #maybe-forever-2{filter:none}
-body.gw-nested #gw .gw-win{backdrop-filter:none;-webkit-backdrop-filter:none}
 /* durante o gênio o vidro fosco desliga (o blur do fundo a cada quadro é caro);
    volta quando a janela assenta */
 #gw .gw-win.gw-anim{backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -564,7 +560,6 @@ body.gw-wait #gwTrigger{opacity:.55;animation:gwwait .6s ease-in-out infinite al
 .gw-mini.on{display:flex}
 .gw-mini.pop{animation:gwmPop .34s cubic-bezier(.2,.9,.3,1.25) both}
 .gw-mini.out{animation:gwmOut .2s ease-in both}
-.gw-mini.follow{position:absolute;bottom:auto}
 @keyframes gwmPop{from{opacity:0;transform:translateY(16px) scale(.9)}to{opacity:1;transform:none}}
 @keyframes gwmOut{to{opacity:0;transform:translateY(10px) scale(.96)}}
 .gw-mini .gwm-open{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;align-items:center;gap:12px;cursor:pointer}
@@ -943,10 +938,6 @@ function toggleLang(){lang=lang==='en'?'pt':'en';render();_ui();_gwSchedule(500)
    (não há controles fora da janela). A origem é o centro da base da janela,
    para ela colapsar para baixo, como o pescoço do gênio, mesmo para o botão. */
 var _gwBusy=false;
-/* FIX: dentro de iframe (FAMOU$ Visual > iframe do GitHub) marca o body para
-   desligar o blur e pular os caminhos pesados do gênio. */
-var _NESTED=window.self!==window.top;
-if(_NESTED)document.body.classList.add('gw-nested');
 /* ---------- gênio por scanline em canvas (igual ao GenieEffect do ui-layouts) ----------
    Mesma técnica do componente: a janela é fotografada uma vez (html-to-image ->
    canvas offscreen) e, a cada quadro, CADA LINHA de pixel da foto é desenhada
@@ -961,7 +952,7 @@ if(_NESTED)document.body.classList.add('gw-nested');
    logo com a foto que já existe (ou o funil por escala, se ainda não há
    nenhuma) — esperar a foto punha ~2s de atraso no clique.
    Sem html-to-image (ou foto falhou), cai no funil por escala (v41). */
-var _snap=null,_snapBusy=false,_snapP=null,_snapTimer=0,_snapFail=0;
+var _snap=null,_snapBusy=false,_snapP=null,_snapTimer=0;
 function _gwSnapOK(cv){
   /* foto em branco = falha: amostra uma grade 16x16 e procura algum pixel opaco */
   try{
@@ -998,7 +989,6 @@ function _gwLeanStyles(on){
   }else if(!on&&_gcsOrig){window.getComputedStyle=_gcsOrig;_gcsOrig=null;}
 }
 function _gwCapture(){
-  if(_NESTED)return Promise.resolve(null); /* FIX v2: sem foto no site — o gênio lá é só o funil por escala */
   if(_snapBusy)return _snapP;
   var H=window.htmlToImage,gw=$('gw'),win=$('gwWin');
   if(!H||!gw||!win)return Promise.resolve(null);
@@ -1046,19 +1036,15 @@ function _gwCapture(){
     .then(function(s){
       restore();
       if(s&&_gwSnapOK(s.cv))_snap=s;
-      else if(!_snap&&++_snapFail<=2)_gwSchedule(2500); /* foto falhou: tenta de novo sozinha, para o 1º abrir já ter o gênio pronto */
       return _snap;
     })
-    .catch(function(e){restore();console.warn('gênio: foto falhou, uso o fallback',e);
-      if(!_snap&&++_snapFail<=2)_gwSchedule(2500);
-      return null;});
+    .catch(function(e){restore();console.warn('gênio: foto falhou, uso o fallback',e);return null;});
   return _snapP;
 }
 function _gwSchedule(ms){
   clearTimeout(_snapTimer);
   _snapTimer=setTimeout(function(){
     if(_gwBusy||_snapBusy){_gwSchedule(400);return;}
-    if(_playing){_gwSchedule(1000);return;} /* FIX: foto só quando pausado — nunca compete com o áudio */
     _gwCapture();
   },ms==null?500:ms);
 }
@@ -1214,7 +1200,7 @@ function _genie(open,done){
   var R0={x:wr.left,y:wr.top,w:wr.width,h:wr.height};
   var R1={x:(br.left+br.width/2)-fw/2,y:(br.top+br.height/2)-fh/2,w:fw,h:fh};
   var dur=window._GW_DUR||0.5; /* DUR=500 do ui-layouts */
-  if(_snap && !_NESTED){
+  if(_snap){
     try{
       var W=gw.clientWidth,H=gw.clientHeight,dpr=1; /* canvas em 1x: em 2x eram 1840x5366px no iframe */
       var cv=document.createElement('canvas');
@@ -1246,7 +1232,6 @@ function _genie(open,done){
      precisa de foto, por isso o 1º abrir já o tem. Só se as tiras falharem
      é que cai no funil por escala. */
   try{
-    if(_NESTED && !_snap) throw new Error('nested sem foto: usa funil por escala');
     var box=_gwSlices(win,R0,R1);
     if(!box)throw new Error('sem tiras');
     var start=null;
@@ -1298,7 +1283,7 @@ function openVinyl(){
      uma única vez (cursor "progress" + botão pulsando), e abre com o gênio de canvas. */
   var _fv=_snapBusy&&gw.style.opacity==='0';
   var _rm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(!_waitedSnap&&!_rm&&!_NESTED&&!_playing&&(gw.classList.contains('hidden')||_fv)&&(!_snap||!window.gsap)){
+  if(!_waitedSnap&&!_rm&&(gw.classList.contains('hidden')||_fv)&&(!_snap||!window.gsap)){
     _waitedSnap=true;_gwBusy=true;document.body.classList.add('gw-wait');
     var _t0=Date.now(),_tried=_snapBusy,_tLib=0;
     var go=function(){document.body.classList.remove('gw-wait');_gwBusy=false;openVinyl();};
@@ -1322,17 +1307,12 @@ function openVinyl(){
      clique não fazia nada enquanto a foto corria. */
   var fotoEmVoo=_snapBusy && gw.style.opacity==='0';
   if(!fotoEmVoo && !gw.classList.contains('hidden'))return;
-  _gwBusy=true;
-  /* FIX: o _loop (lyric sync/karaoke/miniUI) ficava escrevendo no DOM a cada frame
-     enquanto a foto clonava o DOM e o gênio desenhava — pausa durante o abrir. */
-  if(_raf){cancelAnimationFrame(_raf);_raf=0;}
-  show('gw');
+  _gwBusy=true;show('gw');
   /* a foto pode estar a meio (pôs opacity 0 no overlay para fotografar
      escondido): limpa já, para a janela aparecer assim que o gênio acaba */
   gw.style.opacity='';gw.style.pointerEvents='';
   document.body.style.overflow='hidden';_lyIdx=-1;_userScrollAt=0;
   _genie(true,function(){_gwBusy=false;
-    if(_playing && !_raf) _raf=requestAnimationFrame(_loop); /* retoma o loop da letra */
     /* a foto pós-abrir só corre se ainda não há foto: a foto inicial (v10)
        já deixa uma pronta, e tirar outra 700ms depois de abrir faz a foto
        correr enquanto a pessoa pode fechar — a foto trava a thread ~1s e o
@@ -1405,7 +1385,10 @@ function togglePlay(){_playing?_pause():_start();}
 function heroPlay(){
   togglePlay();
   var gw=$('gw');
-  if(_playing&&gw&&gw.classList.contains('hidden'))_miniEnsure();
+  if(_playing&&gw&&gw.classList.contains('hidden')){
+    var m=$('gwMini');
+    if(!m.classList.contains('on')){_miniOn(true);_miniReveal();}
+  }
 }
 /* ---------- mini player ---------- */
 var _miniT=0,_miniLine='';
@@ -1440,65 +1423,6 @@ function _miniOff(){
   _miniT=setTimeout(function(){m.classList.remove('on','out');},200);
 }
 function miniClose(){stop();_miniOff();}
-/* garante o popup visível: se ele ficou .on mas escondido (visibility:hidden,
-   ex. o _miniReveal não rodou) ou sumindo (.out), o heroPlay sozinho não o
-   trazia de volta — era preciso clicar de novo (pausar e tocar) até ele aparecer. */
-function _miniEnsure(){
-  var m=$('gwMini');if(!m)return;
-  var hid=getComputedStyle(m).visibility==='hidden';
-  if(!m.classList.contains('on')||hid||m.classList.contains('out')){
-    _miniOn(true);_miniReveal();
-  }
-}
-/* mini player segue a tela dentro do iframe. No FAMOU$, o fixed gruda no fim da arte
-   porque a "tela" do iframe é a arte inteira (2683px) — o popup ficava lá embaixo e não
-   seguia a rolagem do celular. Dentro de iframe, sentinelas de 25px + IntersectionObserver
-   medem qual parte da arte está na tela e o player (absolute) é posto no fim dessa parte.
-   No link direto o fixed já segue a tela, então lá nada muda. */
-(function(){
-  if(window.self===window.top) return;
-  var root=document.getElementById('maybe-forever-2'), mini=document.getElementById('gwMini');
-  if(!root||!mini) return;
-  var STEP=25, sent=[], map=new Map(), io=null;
-  var r=root.getBoundingClientRect(), top0=Math.round(r.top+window.scrollY), H=Math.round(r.height);
-  for(var y=top0;y<top0+H;y+=STEP){
-    var s=document.createElement('div');
-    s.style.cssText='position:absolute;left:0;top:'+y+'px;width:1px;height:'+STEP+'px;pointer-events:none;opacity:0';
-    s.setAttribute('aria-hidden','true');
-    document.body.appendChild(s); sent.push(s);
-  }
-  function place(){
-    var vb=0;
-    map.forEach(function(rc){ if(rc.bottom>vb) vb=rc.bottom; });
-    if(vb>0){
-      var h=mini.offsetHeight||64;
-      mini.style.top=Math.max(0, Math.round(vb-h-16))+'px';
-    }
-  }
-  function start(){
-    if(io) return;
-    mini.classList.add('follow');
-    io=new IntersectionObserver(function(es){
-      es.forEach(function(e){
-        if(e.isIntersecting) map.set(e.target, e.intersectionRect);
-        else map.delete(e.target);
-      });
-      place();
-    },{threshold:[0]});
-    sent.forEach(function(s){ io.observe(s); });
-    requestAnimationFrame(place);
-  }
-  function stop(){
-    if(io){ io.disconnect(); io=null; }
-    map.clear();
-    mini.classList.remove('follow');
-    mini.style.top='';
-  }
-  new MutationObserver(function(){
-    if(mini.classList.contains('on')) start(); else stop();
-  }).observe(mini,{attributes:true,attributeFilter:['class']});
-  if(mini.classList.contains('on')) start();
-})();
 (function(){
   var sk=$('gwmSeek');
   sk.addEventListener('pointerdown',function(e){
