@@ -236,6 +236,9 @@ body{background:#19090D;color:#F6EFEA;margin:0;overflow-x:hidden}
    próprio banner (filter), só enquanto o encarte está aberto — o resultado é o mesmo e não espelha em lugar nenhum. */
 #gw .gw-backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
 body.gw-open #maybe-forever-2{filter:blur(6px) saturate(1.2)}
+/* FIX travar no FAMOU$ (iframe dentro de iframe): borrar o banner inteiro de 2683px
+   dentro de iframe aninhado é o que mais pesa no celular — dentro de iframe, sem blur. */
+body.gw-nested.gw-open #maybe-forever-2{filter:none}
 /* durante o gênio o vidro fosco desliga (o blur do fundo a cada quadro é caro);
    volta quando a janela assenta */
 #gw .gw-win.gw-anim{backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -939,6 +942,10 @@ function toggleLang(){lang=lang==='en'?'pt':'en';render();_ui();_gwSchedule(500)
    (não há controles fora da janela). A origem é o centro da base da janela,
    para ela colapsar para baixo, como o pescoço do gênio, mesmo para o botão. */
 var _gwBusy=false;
+/* FIX: dentro de iframe (FAMOU$ Visual > iframe do GitHub) marca o body para
+   desligar o blur e pular os caminhos pesados do gênio. */
+var _NESTED=window.self!==window.top;
+if(_NESTED)document.body.classList.add('gw-nested');
 /* ---------- gênio por scanline em canvas (igual ao GenieEffect do ui-layouts) ----------
    Mesma técnica do componente: a janela é fotografada uma vez (html-to-image ->
    canvas offscreen) e, a cada quadro, CADA LINHA de pixel da foto é desenhada
@@ -1049,6 +1056,7 @@ function _gwSchedule(ms){
   clearTimeout(_snapTimer);
   _snapTimer=setTimeout(function(){
     if(_gwBusy||_snapBusy){_gwSchedule(400);return;}
+    if(_playing){_gwSchedule(1000);return;} /* FIX: foto só quando pausado — nunca compete com o áudio */
     _gwCapture();
   },ms==null?500:ms);
 }
@@ -1236,6 +1244,7 @@ function _genie(open,done){
      precisa de foto, por isso o 1º abrir já o tem. Só se as tiras falharem
      é que cai no funil por escala. */
   try{
+    if(_NESTED && !_snap) throw new Error('nested sem foto: usa funil por escala');
     var box=_gwSlices(win,R0,R1);
     if(!box)throw new Error('sem tiras');
     var start=null;
@@ -1287,7 +1296,7 @@ function openVinyl(){
      uma única vez (cursor "progress" + botão pulsando), e abre com o gênio de canvas. */
   var _fv=_snapBusy&&gw.style.opacity==='0';
   var _rm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(!_waitedSnap&&!_rm&&(gw.classList.contains('hidden')||_fv)&&(!_snap||!window.gsap)){
+  if(!_waitedSnap&&!_rm&&!_NESTED&&!_playing&&(gw.classList.contains('hidden')||_fv)&&(!_snap||!window.gsap)){
     _waitedSnap=true;_gwBusy=true;document.body.classList.add('gw-wait');
     var _t0=Date.now(),_tried=_snapBusy,_tLib=0;
     var go=function(){document.body.classList.remove('gw-wait');_gwBusy=false;openVinyl();};
@@ -1311,12 +1320,17 @@ function openVinyl(){
      clique não fazia nada enquanto a foto corria. */
   var fotoEmVoo=_snapBusy && gw.style.opacity==='0';
   if(!fotoEmVoo && !gw.classList.contains('hidden'))return;
-  _gwBusy=true;show('gw');
+  _gwBusy=true;
+  /* FIX: o _loop (lyric sync/karaoke/miniUI) ficava escrevendo no DOM a cada frame
+     enquanto a foto clonava o DOM e o gênio desenhava — pausa durante o abrir. */
+  if(_raf){cancelAnimationFrame(_raf);_raf=0;}
+  show('gw');
   /* a foto pode estar a meio (pôs opacity 0 no overlay para fotografar
      escondido): limpa já, para a janela aparecer assim que o gênio acaba */
   gw.style.opacity='';gw.style.pointerEvents='';
   document.body.style.overflow='hidden';_lyIdx=-1;_userScrollAt=0;
   _genie(true,function(){_gwBusy=false;
+    if(_playing && !_raf) _raf=requestAnimationFrame(_loop); /* retoma o loop da letra */
     /* a foto pós-abrir só corre se ainda não há foto: a foto inicial (v10)
        já deixa uma pronta, e tirar outra 700ms depois de abrir faz a foto
        correr enquanto a pessoa pode fechar — a foto trava a thread ~1s e o
