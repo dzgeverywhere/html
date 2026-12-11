@@ -560,6 +560,7 @@ body.gw-wait #gwTrigger{opacity:.55;animation:gwwait .6s ease-in-out infinite al
 .gw-mini.on{display:flex}
 .gw-mini.pop{animation:gwmPop .34s cubic-bezier(.2,.9,.3,1.25) both}
 .gw-mini.out{animation:gwmOut .2s ease-in both}
+.gw-mini.follow{position:absolute;bottom:auto}
 @keyframes gwmPop{from{opacity:0;transform:translateY(16px) scale(.9)}to{opacity:1;transform:none}}
 @keyframes gwmOut{to{opacity:0;transform:translateY(10px) scale(.96)}}
 .gw-mini .gwm-open{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;align-items:center;gap:12px;cursor:pointer}
@@ -1423,6 +1424,55 @@ function _miniOff(){
   _miniT=setTimeout(function(){m.classList.remove('on','out');},200);
 }
 function miniClose(){stop();_miniOff();}
+/* mini player segue a tela dentro do iframe. No FAMOU$, o fixed gruda no fim da arte
+   porque a "tela" do iframe é a arte inteira (2683px) — o popup ficava lá embaixo e não
+   seguia a rolagem do celular. Dentro de iframe, sentinelas de 25px + IntersectionObserver
+   medem qual parte da arte está na tela e o player (absolute) é posto no fim dessa parte.
+   No link direto o fixed já segue a tela, então lá nada muda. */
+(function(){
+  if(window.self===window.top) return;
+  var root=document.getElementById('maybe-forever-2'), mini=document.getElementById('gwMini');
+  if(!root||!mini) return;
+  var STEP=25, sent=[], map=new Map(), io=null;
+  var r=root.getBoundingClientRect(), top0=Math.round(r.top+window.scrollY), H=Math.round(r.height);
+  for(var y=top0;y<top0+H;y+=STEP){
+    var s=document.createElement('div');
+    s.style.cssText='position:absolute;left:0;top:'+y+'px;width:1px;height:'+STEP+'px;pointer-events:none;opacity:0';
+    s.setAttribute('aria-hidden','true');
+    document.body.appendChild(s); sent.push(s);
+  }
+  function place(){
+    var vb=0;
+    map.forEach(function(rc){ if(rc.bottom>vb) vb=rc.bottom; });
+    if(vb>0){
+      var h=mini.offsetHeight||64;
+      mini.style.top=Math.max(0, Math.round(vb-h-16))+'px';
+    }
+  }
+  function start(){
+    if(io) return;
+    mini.classList.add('follow');
+    io=new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if(e.isIntersecting) map.set(e.target, e.intersectionRect);
+        else map.delete(e.target);
+      });
+      place();
+    },{threshold:[0]});
+    sent.forEach(function(s){ io.observe(s); });
+    requestAnimationFrame(place);
+  }
+  function stop(){
+    if(io){ io.disconnect(); io=null; }
+    map.clear();
+    mini.classList.remove('follow');
+    mini.style.top='';
+  }
+  new MutationObserver(function(){
+    if(mini.classList.contains('on')) start(); else stop();
+  }).observe(mini,{attributes:true,attributeFilter:['class']});
+  if(mini.classList.contains('on')) start();
+})();
 (function(){
   var sk=$('gwmSeek');
   sk.addEventListener('pointerdown',function(e){
